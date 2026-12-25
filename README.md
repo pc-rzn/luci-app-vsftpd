@@ -18,3 +18,21 @@
 
 `src/` содержит пакет для интеграции в OpenWrt SDK: скопируйте каталог в
 `package/` вашего SDK и выполните `make package/luci-app-vsftpd/compile`.
+
+## Подключение apk-репозитория (x86_64)
+
+Фид публикуется в ветке `repo`. Чтобы устройство само забирало обновления через `apk upgrade`:
+
+1. Установите публичный ключ подписи:
+
+        curl -sL -o /etc/apk/keys/luci-app-vsftpd.pem \
+            https://raw.githubusercontent.com/pc-rzn/luci-app-vsftpd/repo/keys/public-key.pem
+
+2. Добавьте фид в `/etc/apk/repositories.d/customfeeds.list`:
+
+        https://raw.githubusercontent.com/pc-rzn/luci-app-vsftpd/repo/x86_64/custom/packages.adb
+
+3. Обновитесь:
+
+        apk update
+        apk upgrade
