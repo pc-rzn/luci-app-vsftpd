@@ -1,6 +1,8 @@
 /*
- * Copyright (c) 2020 Tano Systems. All Rights Reserved.
- * Author: Anton Kikin <a.kikin@tano-systems.com>
+ * Copyright (c) 2026 Tano Systems. All Rights Reserved.
+ * Author: Dmitry Gold <mail@pc-rzn.ru>
+ *
+ * Adapted for the stock vsftpd init script (single UCI section `global`).
  */
 
 'use strict';
@@ -35,24 +37,29 @@ return L.view.extend({
 		]);
 	},
 
-	populateServiceSettings: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Service Settings
-		//
-		// ------------------------------------------------------
+	render: function(data) {
 		var serviceEnabled = data[0];
+		var m, s, o;
 
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_service',
-			form.NamedSection, 'listen', 'listen');
+		m = new form.Map('vsftpd', _('FTP Server Settings'),
+			_('On this page you may configure FTP server settings'));
 
-		s = o.subsection;
+		s = m.section(form.NamedSection, 'global', 'global');
 		s.addremove = false;
 		s.anonymous = true;
 
-		o = s.option(form.Flag, 'enabled', _('Enable FTP server'),
-			_('Run FTP server on system\'s startup'));
+		s.tab('service',  _('Service Settings'));
+		s.tab('general',  _('General Settings'));
+		s.tab('security', _('TLS Settings'));
+		s.tab('logging',  _('Log Settings'));
+		s.tab('userlist', _('User List'));
+
+		// -------------------------------------------------------------
+		// Service Settings
+		// -------------------------------------------------------------
+		o = s.taboption('service', form.Flag, 'enabled',
+			_('Enable FTP server'),
+			_("Run FTP server on system's startup"));
 		o.rmempty = false;
 
 		o.cfgvalue = function() {
@@ -60,422 +67,193 @@ return L.view.extend({
 		};
 
 		o.write = function(section_id, value) {
-			uci.set('vsftpd', section_id, 'enabled', value);
+			uci.set('vsftpd', section_id, 'disabled',
+				value == '1' ? '0' : '1');
 
 			if (value == '1') {
-				// Enable and start
 				return callInitAction('vsftpd', 'enable').then(function() {
 					return callInitAction('vsftpd', 'start');
 				});
 			}
 			else {
-				// Stop and disable
 				return callInitAction('vsftpd', 'stop').then(function() {
 					return callInitAction('vsftpd', 'disable');
 				});
 			}
 		};
 
-		o = s.option(form.Flag, 'enable4', _('Enable IPv4'));
-		o.rmempty = false;
-		o.default = true;
-
-		o = s.option(form.Value, 'ipv4', _('IPv4 Address'));
-		o.datatype = 'ip4addr';
-		o.default = '0.0.0.0';
-		o.depends('enable4', '1');
-
-		o = s.option(form.Flag, 'enable6', _('Enable IPv6'));
+		o = s.taboption('service', form.Flag, 'listen',
+			_('Listen on IPv4'),
+			_('vsftpd will listen on an IPv4 socket'));
+		o.default = o.enabled;
 		o.rmempty = false;
 
-		o = s.option(form.Value, 'ipv6', _('IPv6 Address'));
-		o.datatype = 'ip6addr';
-		o.default = '::';
-		o.depends('enable6', '1');
+		o = s.taboption('service', form.Flag, 'listen_ipv6',
+			_('Listen on IPv6'),
+			_('vsftpd will listen on an IPv6 socket'));
+		o.default = o.disabled;
+		o.rmempty = false;
 
-		o = s.option(form.Value, 'port', _('Listen Port'));
-		o.datatype = 'uinteger';
+		o = s.taboption('service', form.Value, 'listen_port',
+			_('Listen Port'));
+		o.datatype = 'port';
 		o.default = '21';
 
-		o = s.option(form.Value, 'dataport', _('Data Port'));
-		o.datatype = 'uinteger';
-		o.default = '20';
-	},
+		o = s.taboption('service', form.Flag, 'mdns',
+			_('Announce via mDNS'),
+			_('Announce the FTP service via mDNS (Bonjour/Avahi)'));
+		o.default = o.disabled;
 
-	populateGlobalSettings: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Global Settings
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_global',
-			form.NamedSection, 'global', 'global');
+		o = s.taboption('service', form.Value, 'conf_file',
+			_('Custom configuration file'),
+			_('Use this vsftpd.conf instead of the settings below (leave empty for UCI mode)'));
+		o.datatype = 'file';
 
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
+		// -------------------------------------------------------------
+		// General Settings
+		// -------------------------------------------------------------
+		o = s.taboption('general', form.Flag, 'local_enable',
+			_('Enable local users'),
+			_('Allow system users to log in'));
+		o.default = o.enabled;
+		o.rmempty = false;
 
-		o = s.option(form.Flag, 'write',
+		o = s.taboption('general', form.Value, 'local_root',
+			_('Local users root directory'),
+			_('Leave empty to use the user\'s home directory'));
+		o.datatype = 'directory';
+
+		o = s.taboption('general', form.Flag, 'anonymous_enable',
+			_('Enable anonymous user'));
+		o.default = o.disabled;
+		o.rmempty = false;
+
+		o = s.taboption('general', form.Value, 'anon_root',
+			_('Anonymous root directory'));
+		o.datatype = 'directory';
+		o.depends('anonymous_enable', '1');
+
+		o = s.taboption('general', form.Flag, 'write_enable',
 			_('Enable write'),
-			_('When disabled, all write request will give permission denied'));
-		o.default = true;
+			_('When disabled, all write requests will give permission denied'));
+		o.default = o.enabled;
 		o.rmempty = false;
-		o.optional = false;
 
-		o = s.option(form.Flag, 'download',
-			_('Enable download'),
-			_('When disabled, all download request will give permission denied'));
-		o.default = true;
-		o.rmempty = false;
-		o.optional = false;
-
-		o = s.option(form.Flag, 'dirlist',
-			_('Enable directory list'),
-			_('When disabled, list commands will give permission denied'));
-		o.default = true;
-		o.rmempty = false;
-		o.optional = false;
-
-		o = s.option(form.Flag, 'lsrecurse',
-			_('Allow directory recursely list'));
-
-		o = s.option(form.Flag, 'dotfile',
-			_('Show dot files'),
-			_('If activated, files and directories starting with \'.\' will be shown in ' +
-			  'directory listings even if the \'a\' flag was not used by the client. ' +
-			  'This override excludes the \'.\' and \'..\' entries'));
-		o.default = true;
-
-		o = s.option(form.Value, 'umask',
+		o = s.taboption('general', form.Value, 'local_umask',
 			_('File mode umask'),
 			_('Uploaded file mode will be 666&thinsp;&minus;&thinsp;umask, directory ' +
 			  'mode will be 777&thinsp;&minus;&thinsp;umask'));
+		o.datatype = 'uinteger';
 		o.default = '022';
 
-		o = s.option(form.Value, 'banner', _('FTP banner'));
+		o = s.taboption('general', form.Flag, 'check_shell',
+			_('Check users shell'), _('Check the shell of the user for a valid login shell'));
+		o.default = o.disabled;
 
-		o = s.option(form.Flag, 'dirmessage',
+		o = s.taboption('general', form.Flag, 'dirmessage_enable',
 			_('Enable directory message'),
 			_('A message will be displayed when entering a directory'));
+		o.default = o.enabled;
 
-		o = s.option(form.Value, 'dirmsgfile',
-			_('Directory message filename'));
-		o.default = '.message';
-	},
+		o = s.taboption('general', form.Value, 'ftpd_banner', _('FTP banner'));
 
-	populateLocalUsers: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Local Users
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_local',
-			form.NamedSection, 'local', 'local');
+		o = s.taboption('general', form.Flag, 'session_support',
+			_('Session support'),
+			_('Use utmpx/wtmp session logging (not supported on OpenWrt)'));
+		o.default = o.disabled;
 
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
+		// -------------------------------------------------------------
+		// TLS Settings
+		// -------------------------------------------------------------
+		o = s.taboption('security', form.Flag, 'ssl_enable',
+			_('Enable SSL/TLS'),
+			_('Requires the vsftpd-tls binary'));
+		o.default = o.disabled;
 
-		o = s.option(form.Flag, 'enabled',
-			_('Enable local users'));
-		o.rmempty = false;
+		o = s.taboption('security', form.Flag, 'allow_anon_ssl',
+			_('Allow anonymous over TLS'));
+		o.default = o.disabled;
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.Value, 'root',
-			_('Root directory'),
-			_('Leave empty will use user\'s home directory'));
-		o.default = '';
-	},
+		o = s.taboption('security', form.Flag, 'force_local_data_ssl',
+			_('Force TLS for data connections'));
+		o.default = o.disabled;
+		o.depends('ssl_enable', '1');
 
-	populateConnectionSettings: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Connection Settings
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_connection',
-			form.NamedSection, 'connection', 'connection');
+		o = s.taboption('security', form.Flag, 'force_local_logins_ssl',
+			_('Force TLS for logins'));
+		o.default = o.disabled;
+		o.depends('ssl_enable', '1');
 
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
+		o = s.taboption('security', form.Flag, 'ssl_tlsv1',
+			_('Enable TLSv1'));
+		o.default = o.enabled;
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.Flag, 'portmode', _('Enable PORT mode'));
-		o = s.option(form.Flag, 'pasvmode', _('Enable PASV mode'));
+		o = s.taboption('security', form.Flag, 'ssl_sslv2',
+			_('Enable SSLv2'), _('Insecure, not recommended'));
+		o.default = o.disabled;
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.Value, 'pasvminport',
-			_('The minimum port to allocate for PASV style data connections'));
-		o.depends('pasvmode', '1');
-		o.datatype = 'range(1024,65535)';
-		o.default = '10050';
+		o = s.taboption('security', form.Flag, 'ssl_sslv3',
+			_('Enable SSLv3'), _('Insecure, not recommended'));
+		o.default = o.disabled;
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.Value, 'pasvmaxport',
-			_('The maximum port to allocate for PASV style data connections'));
-		o.depends('pasvmode', '1');
-		o.datatype = 'range(1024,65535)';
-		o.default = '10100';
+		o = s.taboption('security', form.Value, 'rsa_cert_file',
+			_('RSA certificate file'));
+		o.datatype = 'file';
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.ListValue, 'ascii', _('ASCII mode'));
-		o.value('disabled', _('Disabled'));
-		o.value('download', _('Download only'));
-		o.value('upload', _('Upload only'));
-		o.value('both', _('Both download and upload'));
-		o.default = 'both';
+		o = s.taboption('security', form.Value, 'rsa_private_key_file',
+			_('RSA private key file'));
+		o.datatype = 'file';
+		o.depends('ssl_enable', '1');
 
-		o = s.option(form.Value, 'idletimeout',
-			_('Idle session timeout'),
-			_('In seconds'));
-		o.datatype = 'uinteger';
-		o.default = '1800';
-
-		o = s.option(form.Value, 'conntimeout',
-			_('Connection timeout'),
-			_('In seconds'));
-		o.datatype = 'uinteger';
-		o.default = '120';
-
-		o = s.option(form.Value, 'dataconntimeout',
-			_('Data connection timeout'),
-			_('In seconds'));
-		o.datatype = 'uinteger';
-		o.default = '120';
-
-		o = s.option(form.Value, 'maxclient',
-			_('Max clients'),
-			_('0 means no limitation'));
-		o.datatype = 'uinteger';
-		o.default = '0';
-
-		o = s.option(form.Value, 'maxperip',
-			_('Max clients per IP'),
-			_('0 means no limitation'));
-		o.datatype = 'uinteger';
-		o.default = '0';
-
-		o = s.option(form.Value, 'maxrate',
-			_('Max transmit rate'),
-			_('Bytes/s, 0 means no limitation'));
-		o.datatype = 'uinteger';
-		o.default = '0';
-
-		o = s.option(form.Value, 'maxretry',
-			_('Max login fail count'),
-			_('Can not be zero, default is 3'));
-		o.datatype = 'uinteger';
-		o.default = '3';
-	},
-
-	populateCommonUserOptions: function(s) {
-		var o;
-
-		o = s.option(form.Value, 'umask', _('File mode umask'));
-		o.modalonly = true;
-		o.default = '022';
-
-		o = s.option(form.Value, 'maxrate',
-			_('Max transmit rate'),
-			_('Bytes/s, 0 means no limitation'));
-		o.default = '0';
-		o.modalonly = true;
-
-		o = s.option(form.Flag, 'writemkdir',
-			_('Enable write/mkdir'));
-		o.default = false;
-		o.rmempty = false;
-		o.optional = false;
-
-		o = s.option(form.Flag, 'upload',
-			_('Enable upload'));
-		o.default = false;
-		o.rmempty = false;
-		o.optional = false;
-
-		o = s.option(form.Flag, 'others',
-			_('Enable other rights'),
-			_('Include rename, deletion, ...'));
-		o.default = false;
-		o.rmempty = false;
-		o.optional = false;
-	},
-
-	populateVirtualUsers: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Virtual User Settings
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_vuser',
-			form.NamedSection, 'vuser', 'vuser');
-
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
-
-		o = s.option(form.Flag, 'enabled',
-			_('Enable virtual users'));
-		o.default = false;
-
-		o = s.option(form.Value, 'username', _('Username'),
-			_('An actual local user to handle virtual users'));
-		o.default = 'ftp';
-
-		o = _s.taboption(tab, form.SectionValue, '_user',
-			form.GridSection, 'user');
-		s = o.subsection;
-		s.addremove = true;
-		s.anonymous = true;
-		s.nodescriptions = true;
-		s.modaltitle = function(section_id) {
-			var username = uci.get('vsftpd', section_id, 'username');
-
-			if (username)
-				return _('Virtual Users') + ' » ' + username;
-			else
-				return _('Add New Virtual User');
-		};
-
-		o = s.option(form.Value, 'username', _('Username'));
-		o.rmempty = false;
-		o.validate = function(section_id, value) {
-			if (value == '')
-				return _('Username cannot be empty');
-			return true;
-		};
-
-		o = s.option(form.Value, 'password', _('Password'));
-		o.password = true;
-		o.modalonly = true;
-		o.rmempty = false;
-
-		o = s.option(form.Value, 'home', _('Home directory'));
-		o.rmempty = false;
-		o.default = '/home/ftp';
-		o.validate = function(section_id, value) {
-			if (value == '')
-				return _('Home directroy cannot be empty');
-			return true;
-		};
-
-		this.populateCommonUserOptions(s);
-	},
-
-	populateAnonymousSettings: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
-		// Anonymous User Settings
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_anonymous',
-			form.NamedSection, 'anonymous', 'anonymous');
-
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
-
-		o = s.option(form.Flag, 'enabled', _('Enable anonymous user'));
-		o.default = false;
-		o.rmempty = false;
-		o.optional = false;
-
-		o = s.option(form.Value, 'username',
-			_('Username'),
-			_('An actual local user to handle anonymous user'));
-		o.default = 'ftp';
-
-		o = s.option(form.Value, 'root',
-			_('Root directory'));
-		o.default = '/home/ftp';
-
-		this.populateCommonUserOptions(s);
-	},
-
-	populateLogSettings: function(tab, _s, data) {
-		// ------------------------------------------------------
-		//
+		// -------------------------------------------------------------
 		// Log Settings
-		//
-		// ------------------------------------------------------
-		var o, s;
-		o = _s.taboption(tab, form.SectionValue, '_log',
-			form.NamedSection, 'log', 'log');
+		// -------------------------------------------------------------
+		o = s.taboption('logging', form.Flag, 'syslog_enable',
+			_('Log to syslog'));
+		o.default = o.disabled;
+		o.rmempty = false;
 
-		s = o.subsection;
-		s.addremove = false;
-		s.anonymous = true;
+		o = s.taboption('logging', form.Flag, 'xferlog_enable',
+			_('Enable transfer logging'));
+		o.default = o.disabled;
+		o.rmempty = false;
 
-		o = s.option(form.ListValue, 'mode',
-			_('Enable logging'));
-
-		o.value('disabled', _('disable'));
-		o.value('file',     _('to file'));
-		o.value('syslog',   _('to syslog'));
-		o.default = 'file';
-
-		o.cfgvalue = function(section_id) {
-			var syslog = uci.get('vsftpd', section_id, 'syslog');
-			var file   = uci.get('vsftpd', section_id, 'file');
-
-			if (syslog == '1')
-				return 'syslog';
-			else if (file && (file != ''))
-				return 'file';
-			else
-				return 'disabled';
-		};
-
-		o.write = function(section_id, value) {
-			if (value == 'file') {
-				uci.set('vsftpd', section_id, 'syslog',  '0');
-				uci.set('vsftpd', section_id, 'xferlog', '1');
-			}
-			else if (value == 'syslog') {
-				uci.set('vsftpd', section_id, 'syslog',  '1');
-				uci.set('vsftpd', section_id, 'xferlog', '1');
-			}
-			else {
-				uci.set('vsftpd', section_id, 'syslog',  '0');
-				uci.set('vsftpd', section_id, 'xferlog', '0');
-				uci.set('vsftpd', section_id, 'file',    '');
-			}
-		};
-
-		o = s.option(form.Value, 'file', _('Log file'));
+		o = s.taboption('logging', form.Value, 'xferlog_file',
+			_('Log file'));
+		o.datatype = 'file';
 		o.default = '/var/log/vsftpd.log';
-		o.rmempty = true;
-		o.depends('mode', 'file');
-	},
+		o.depends('xferlog_enable', '1');
 
-	render: function(data) {
-		var m, s;
+		o = s.taboption('logging', form.Flag, 'xferlog_std_format',
+			_('Standard xferlog format'));
+		o.default = o.enabled;
+		o.depends('xferlog_enable', '1');
 
-		m = new form.Map('vsftpd', _('FTP Server Settings'),
-			_('On this page you may configure FTP server settings'));
+		// -------------------------------------------------------------
+		// User List
+		// -------------------------------------------------------------
+		o = s.taboption('userlist', form.Flag, 'userlist_enable',
+			_('Enable user list'),
+			_('Allow or deny logins from the users listed in the user list file'));
+		o.default = o.disabled;
 
-		s = m.section(form.NamedSection, 'global', 'global');
+		o = s.taboption('userlist', form.Flag, 'userlist_deny',
+			_('Deny listed users'),
+			_('When enabled, listed users are denied; when disabled, only listed users are allowed'));
+		o.default = o.enabled;
+		o.depends('userlist_enable', '1');
 
-		s.addremove = false;
-		s.anonymous = true;
-
-		s.tab('service',       _('Service Settings'));
-		s.tab('connection',    _('Connection Settings'));
-		s.tab('global',        _('Global Settings'));
-		s.tab('local',         _('Local Users'));
-		s.tab('virtual',       _('Virtual Users'));
-		s.tab('anonymous',     _('Anonymous User'));
-		s.tab('log',           _('Log Settings'));
-
-		this.populateServiceSettings    ('service',    s, data);
-		this.populateConnectionSettings ('connection', s, data);
-		this.populateGlobalSettings     ('global',     s, data);
-		this.populateLocalUsers         ('local',      s, data);
-		this.populateVirtualUsers       ('virtual',    s, data);
-		this.populateAnonymousSettings  ('anonymous',  s, data);
-		this.populateLogSettings        ('log',        s, data);
+		o = s.taboption('userlist', form.Value, 'userlist_file',
+			_('User list file'));
+		o.datatype = 'file';
+		o.depends('userlist_enable', '1');
 
 		return m.render();
 	}
 });
+
