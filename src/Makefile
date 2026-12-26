@@ -6,7 +6,7 @@
 include $(TOPDIR)/rules.mk
 
 LUCI_TITLE:=LuCI support for VSFTPD
-LUCI_DEPENDS:=+vsftpd
+LUCI_DEPENDS:=+vsftpd-tls
 LUCI_PKGARCH:=all
 
 include $(TOPDIR)/feeds/luci/luci.mk
