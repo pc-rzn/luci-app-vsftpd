@@ -36,3 +36,9 @@
 
         apk update
         apk upgrade
+
+## Install (OpenWrt apk)
+
+wget -O /etc/apk/keys/luci-app-vsftpd.pem https://raw.githubusercontent.com/pc-rzn/luci-app-vsftpd/repo/repo/aarch64_generic/custom/luci-app-vsftpd.pem
+echo https://raw.githubusercontent.com/pc-rzn/luci-app-vsftpd/repo/repo/aarch64_generic/custom/packages.adb > /etc/apk/repositories.d/custom.list   # если фид ещё не прописан
+apk update && apk add luci-app-vsftpd
